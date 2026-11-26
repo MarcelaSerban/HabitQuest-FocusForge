@@ -11,3 +11,11 @@ export function weekdayOf(key: string): number {
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, m - 1, d, 12).getDay();
 }
+
+const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/** Data de azi (YYYY-MM-DD, ora locală) și ziua săptămânii: număr 0–6 și nume scurt ('mon', 'tue'...). */
+export function getToday(now: Date = new Date()) {
+  const weekday = now.getDay();
+  return { dateKey: toDateKey(now), weekday, weekdayKey: WEEKDAY_KEYS[weekday] };
+}

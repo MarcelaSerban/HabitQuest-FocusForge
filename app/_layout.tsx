@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import { migrateDbIfNeeded } from '@/src/database/db';
+import { ensureNotificationPermission, setupNotificationHandler } from '@/src/lib/notifications';
 import { setHabitDb } from '@/src/store/useHabitStore';
 import { AppThemeProvider, useAppTheme } from '@/src/theme';
 
@@ -22,6 +23,7 @@ export const unstable_settings = {
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
+setupNotificationHandler();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -38,6 +40,11 @@ export default function RootLayout() {
       SplashScreen.hideAsync();
     }
   }, [loaded]);
+
+  // Cerem permisiunea pentru notificări la pornirea aplicației.
+  useEffect(() => {
+    ensureNotificationPermission();
+  }, []);
 
   if (!loaded) {
     return null;
@@ -62,6 +69,7 @@ function RootLayoutNav() {
       <StatusBar style={colors.mode === 'dark' ? 'light' : 'dark'} />
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="habit-detail" options={{ title: 'Detalii obicei' }} />
         <Stack.Screen name="habit-form" options={{ presentation: 'modal' }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       </Stack>

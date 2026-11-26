@@ -11,7 +11,7 @@ type HabitRow = {
   name: string;
   icon: string;
   color: string;
-  frequency_type: 'daily' | 'specific';
+  frequency_type: 'every_day' | 'specific_weekdays';
   target_days: string;
   created_at: string;
 };
@@ -28,7 +28,7 @@ function addDays(key: string, n: number): string {
 }
 
 function isDue(h: HabitRow, key: string): boolean {
-  if (h.frequency_type === 'daily') return true;
+  if (h.frequency_type === 'every_day') return true;
   try {
     return (JSON.parse(h.target_days) as number[]).includes(weekdayOf(key));
   } catch {

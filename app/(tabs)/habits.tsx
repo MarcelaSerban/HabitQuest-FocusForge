@@ -18,8 +18,8 @@ export default function HabitsScreen() {
     }, [fetchHabits]),
   );
 
-  const openForm = (id?: number) =>
-    router.push({ pathname: '/habit-form', params: id ? { id: String(id) } : {} });
+  const openForm = () => router.push('/habit-form');
+  const openDetail = (id: number) => router.push({ pathname: '/habit-detail', params: { id: String(id) } });
 
   const confirmDelete = (h: Habit) =>
     Alert.alert(
@@ -48,7 +48,7 @@ export default function HabitsScreen() {
         }
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => openForm(item.id)}
+            onPress={() => openDetail(item.id)}
             style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
             <View style={[styles.badge, { backgroundColor: item.color + '33', borderColor: item.color }]}>
               <Text style={{ fontSize: 22 }}>{item.icon}</Text>

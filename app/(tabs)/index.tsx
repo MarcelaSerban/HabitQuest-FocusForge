@@ -1,19 +1,17 @@
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback } from 'react';
+import { FlatList, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getHero, listDueHabits, toggleHabit, type TodayHabit } from '@/src/database/queries';
-import { toDateKey } from '@/src/lib/dates';
-import { XP_PER_COMPLETION, xpNeeded, type Hero } from '@/src/lib/game';
+import { getToday } from '@/src/lib/dates';
+import { XP_PER_COMPLETION, xpNeeded } from '@/src/lib/game';
+import { isDueOn } from '@/src/lib/schedule';
+import { useHabitStore, type Habit } from '@/src/store/useHabitStore';
 import { useAppTheme } from '@/src/theme';
 
 const HERO_DAY = require('../../assets/images/hero-day.png');
 const HERO_NIGHT = require('../../assets/images/hero-night.png');
-
-const EMPTY_HERO: Hero = { level: 1, xp: 0, hp: 100, str: 0, int: 0, vit: 0, spi: 0 };
 
 const STATS = [
   { key: 'str', label: 'STR', emoji: '💪', bg: '#FFF3DC', border: '#F5D58F' },
@@ -23,42 +21,38 @@ const STATS = [
 ] as const;
 
 export default function TodayScreen() {
-  const db = useSQLiteContext();
   const { colors, toggle } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
-  const [hero, setHero] = useState<Hero>(EMPTY_HERO);
-  const [habits, setHabits] = useState<TodayHabit[]>([]);
-  const today = toDateKey();
+  const habits = useHabitStore((s) => s.habits);
+  const completedIds = useHabitStore((s) => s.completedIds);
+  const hero = useHabitStore((s) => s.hero);
+  const fetchHabits = useHabitStore((s) => s.fetchHabits);
+  const fetchCompletions = useHabitStore((s) => s.fetchCompletions);
+  const fetchHero = useHabitStore((s) => s.fetchHero);
+  const toggleCompletion = useHabitStore((s) => s.toggleCompletion);
 
-  const load = useCallback(async () => {
-    const [h, list] = await Promise.all([getHero(db), listDueHabits(db, today)]);
-    setHero(h);
-    setHabits(list);
-  }, [db, today]);
+  const { dateKey } = getToday();
 
   useFocusEffect(
     useCallback(() => {
-      load();
-    }, [load]),
+      fetchHabits();
+      fetchCompletions(dateKey);
+      fetchHero();
+    }, [fetchHabits, fetchCompletions, fetchHero, dateKey]),
   );
 
-  const onToggle = async (habit: TodayHabit) => {
-    await toggleHabit(db, habit, today);
-    await load();
-  };
-
   const isDark = colors.mode === 'dark';
-  const doneCount = habits.filter((h) => h.done).length;
+  // Doar obiceiurile scadente azi, filtrate din lista din store.
+  const dueHabits = habits.filter((h) => isDueOn(h, dateKey));
+  const doneCount = dueHabits.filter((h) => completedIds.includes(h.id)).length;
   const need = xpNeeded(hero.level);
   const heroW = width - 24;
   const heroH = heroW * 0.4;
 
-  return (
-    <ScrollView
-      style={{ backgroundColor: colors.bg }}
-      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 24, paddingHorizontal: 12 }}>
+  const header = (
+    <View>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       {/* Imaginea cu bufnița + titlul + comutatorul zi/noapte */}
       <View style={[styles.heroWrap, { width: heroW, height: heroH }]}>
@@ -110,51 +104,59 @@ export default function TodayScreen() {
         ))}
       </View>
 
-      {/* Lista Today */}
+      {/* Data de azi + contorul de progres */}
       <View style={styles.todayHeader}>
         <Text style={[styles.todayTitle, { color: colors.text }]}>{todayLabel()}</Text>
         <Text style={[styles.todayCount, { color: colors.accent }]}>
-          {doneCount} / {habits.length} habits
+          {doneCount} of {dueHabits.length} habits completed today
         </Text>
       </View>
+    </View>
+  );
 
-      <View style={[styles.list, { backgroundColor: isDark ? colors.card : '#FFFFFFAA', borderColor: isDark ? colors.cardBorder : colors.cardBorder }]}>
-        {habits.length === 0 ? (
-          <Text style={{ color: colors.textSub, padding: 16 }}>Niciun obicei programat pentru azi.</Text>
-        ) : (
-          habits.map((h) => (
-            <Pressable
-              key={h.id}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: h.done }}
-              accessibilityLabel={`Bifează ${h.name}`}
-              onPress={() => onToggle(h)}
-              style={[styles.row, { backgroundColor: colors.card }]}>
-              <View
-                style={[
-                  styles.check,
-                  { borderColor: h.done ? colors.accent : colors.checkBorder, backgroundColor: h.done ? colors.accent : 'transparent' },
-                ]}>
-                {h.done ? <Text style={{ color: colors.onAccent, fontWeight: '800' }}>✓</Text> : null}
-              </View>
-              <View style={[styles.iconBubble, { backgroundColor: h.color + '33' }]}>
-                <Text style={{ fontSize: 20 }}>{h.icon}</Text>
-              </View>
-              <Text
-                style={[
-                  styles.name,
-                  { color: colors.text },
-                  h.done ? { textDecorationLine: 'line-through', opacity: 0.55 } : null,
-                ]}
-                numberOfLines={1}>
-                {h.name}
-              </Text>
-              <Text style={[styles.xp, { color: h.done ? colors.accent : colors.textSub }]}>+{XP_PER_COMPLETION} XP</Text>
-            </Pressable>
-          ))
-        )}
-      </View>
-    </ScrollView>
+  const renderItem = ({ item: h }: { item: Habit }) => {
+    const done = completedIds.includes(h.id);
+    return (
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: done }}
+        accessibilityLabel={`Bifează ${h.name}`}
+        onPress={() => toggleCompletion(h.id, dateKey)}
+        style={[styles.row, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+        <View
+          style={[
+            styles.check,
+            { borderColor: done ? colors.accent : colors.checkBorder, backgroundColor: done ? colors.accent : 'transparent' },
+          ]}>
+          {done ? <Text style={{ color: colors.onAccent, fontWeight: '800' }}>✓</Text> : null}
+        </View>
+        <View style={[styles.iconBubble, { backgroundColor: h.color + '33' }]}>
+          <Text style={{ fontSize: 20 }}>{h.icon}</Text>
+        </View>
+        <Text
+          key={done ? 'done' : 'todo'}
+          style={[styles.name, { color: colors.text }, done ? { textDecorationLine: 'line-through', opacity: 0.55 } : null]}
+          numberOfLines={1}>
+          {h.name}
+        </Text>
+        <Text style={[styles.xp, { color: done ? colors.accent : colors.textSub }]}>+{XP_PER_COMPLETION} XP</Text>
+      </Pressable>
+    );
+  };
+
+  return (
+    <FlatList
+      style={{ backgroundColor: colors.bg }}
+      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 24, paddingHorizontal: 12 }}
+      data={dueHabits}
+      extraData={completedIds}
+      keyExtractor={(h) => String(h.id)}
+      renderItem={renderItem}
+      ListHeaderComponent={header}
+      ListEmptyComponent={
+        <Text style={{ color: colors.textSub, padding: 16 }}>Niciun obicei programat pentru azi.</Text>
+      }
+    />
   );
 }
 
@@ -189,9 +191,8 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 18, fontWeight: '900', lineHeight: 22 },
   todayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, marginBottom: 6 },
   todayTitle: { fontSize: 22, fontWeight: '800' },
-  todayCount: { fontSize: 15, fontWeight: '700' },
-  list: { borderRadius: 20, borderWidth: 1, padding: 6, gap: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 16, minHeight: 46 },
+  todayCount: { fontSize: 13, fontWeight: '700' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, minHeight: 46, marginBottom: 6 },
   check: { width: 26, height: 26, borderRadius: 8, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   iconBubble: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   name: { flex: 1, fontSize: 15, fontWeight: '600' },

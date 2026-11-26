@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import {
   WEEK_ORDER,
@@ -27,9 +27,12 @@ export default function HabitFormScreen() {
   const [name, setName] = useState('');
   const [icon, setIcon] = useState(ICONS[0]);
   const [color, setColor] = useState(COLORS[0]);
-  const [freq, setFreq] = useState<FrequencyType>('daily');
+  const [freq, setFreq] = useState<FrequencyType>('every_day');
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [error, setError] = useState('');
+  const [reminderOn, setReminderOn] = useState(false);
+  const [hour, setHour] = useState(20);
+  const [minute, setMinute] = useState(0);
 
   // La editare, completăm formularul cu datele obiceiului.
   useEffect(() => {
@@ -41,6 +44,12 @@ export default function HabitFormScreen() {
     setColor(h.color);
     setFreq(h.frequency_type);
     if (h.target_days.length) setDays(h.target_days);
+    if (h.reminder_time) {
+      const [hh, mm] = h.reminder_time.split(':').map(Number);
+      setReminderOn(true);
+      setHour(hh);
+      setMinute(mm);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
 
@@ -49,9 +58,9 @@ export default function HabitFormScreen() {
 
   const save = async () => {
     if (!name.trim()) return setError('Scrie un nume pentru obicei.');
-    if (freq === 'specific' && days.length === 0) return setError('Alege cel puțin o zi a săptămânii.');
+    if (freq === 'specific_weekdays' && days.length === 0) return setError('Alege cel puțin o zi a săptămânii.');
     setError('');
-    const data = { name, icon, color, frequency_type: freq, target_days: days, reminder_time: null };
+    const data = { name, icon, color, frequency_type: freq, target_days: days, reminder_time: reminderOn ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` : null };
     if (editingId === null) await addHabit(data);
     else await updateHabit(editingId, data);
     router.back();
@@ -122,19 +131,19 @@ export default function HabitFormScreen() {
 
       <Text style={label}>FRECVENȚĂ</Text>
       <View style={styles.row}>
-        {(['daily', 'specific'] as const).map((t) => (
+        {(['every_day', 'specific_weekdays'] as const).map((t) => (
           <Pressable
             key={t}
             onPress={() => setFreq(t)}
             style={[styles.seg, { backgroundColor: freq === t ? colors.accent : colors.card, borderColor: colors.cardBorder }]}>
             <Text style={{ color: freq === t ? colors.onAccent : colors.text, fontWeight: '700' }}>
-              {t === 'daily' ? 'În fiecare zi' : 'Anumite zile'}
+              {t === 'every_day' ? 'În fiecare zi' : 'Anumite zile'}
             </Text>
           </Pressable>
         ))}
       </View>
 
-      {freq === 'specific' && (
+      {freq === 'specific_weekdays' && (
         <View style={styles.row}>
           {WEEK_ORDER.map((d) => {
             const on = days.includes(d);
@@ -149,6 +158,33 @@ export default function HabitFormScreen() {
           })}
         </View>
       )}
+
+      <Text style={label}>REMINDER (OPȚIONAL)</Text>
+      <View style={[styles.reminderBox, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+        <View style={styles.reminderHead}>
+          <Text style={{ color: colors.text, fontWeight: '700', fontSize: 15 }}>Notificare la o anumită oră</Text>
+          <Switch value={reminderOn} onValueChange={setReminderOn} trackColor={{ true: colors.accent }} />
+        </View>
+        {reminderOn && (
+          <View style={styles.timeRow}>
+            <Stepper
+              value={hour}
+              onMinus={() => setHour((h) => (h + 23) % 24)}
+              onPlus={() => setHour((h) => (h + 1) % 24)}
+              colors={colors}
+              label="Ora"
+            />
+            <Text style={{ color: colors.text, fontSize: 28, fontWeight: '900' }}>:</Text>
+            <Stepper
+              value={minute}
+              onMinus={() => setMinute((m) => (m + 55) % 60)}
+              onPlus={() => setMinute((m) => (m + 5) % 60)}
+              colors={colors}
+              label="Minute"
+            />
+          </View>
+        )}
+      </View>
 
       {!!error && <Text style={{ color: '#EF4444', fontWeight: '600' }}>{error}</Text>}
 
@@ -167,7 +203,35 @@ export default function HabitFormScreen() {
   );
 }
 
+function Stepper({
+  value, onMinus, onPlus, colors, label,
+}: {
+  value: number; onMinus: () => void; onPlus: () => void; label: string;
+  colors: ReturnType<typeof useAppTheme>['colors'];
+}) {
+  return (
+    <View style={{ alignItems: 'center', gap: 6 }}>
+      <Text style={{ color: colors.textSub, fontSize: 12, fontWeight: '700' }}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable accessibilityLabel={`${label} mai puțin`} onPress={onMinus} style={[styles.stepBtn, { borderColor: colors.cardBorder }]}>
+          <Text style={{ color: colors.text, fontSize: 22, fontWeight: '800' }}>−</Text>
+        </Pressable>
+        <Text style={{ color: colors.text, fontSize: 28, fontWeight: '900', minWidth: 40, textAlign: 'center' }}>
+          {String(value).padStart(2, '0')}
+        </Text>
+        <Pressable accessibilityLabel={`${label} mai mult`} onPress={onPlus} style={[styles.stepBtn, { borderColor: colors.cardBorder }]}>
+          <Text style={{ color: colors.text, fontSize: 22, fontWeight: '800' }}>+</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  reminderBox: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 14 },
+  reminderHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
+  stepBtn: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 12, fontWeight: '800', letterSpacing: 1, marginTop: 12 },
   input: { borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

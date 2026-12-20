@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
+import { View } from 'react-native';
 import 'react-native-reanimated';
 
 import { migrateDbIfNeeded } from '@/src/database/db';
@@ -17,7 +18,7 @@ export {
 } from 'expo-router';
 
 export const unstable_settings = {
-  // Ensure that reloading on `/modal` keeps a back button present.
+  // La reîncărcarea unei pagini (ex. /habit-form) rămâne un buton „înapoi” către file.
   anchor: '(tabs)',
 };
 
@@ -67,12 +68,27 @@ function RootLayoutNav() {
   return (
     <ThemeProvider value={colors.mode === 'dark' ? DarkTheme : DefaultTheme}>
       <StatusBar style={colors.mode === 'dark' ? 'light' : 'dark'} />
+      {/* Pe laptop (web) păstrăm aplicația într-o coloană îngustă, ca pe telefon. */}
+      <View style={{ flex: 1, backgroundColor: colors.mode === 'dark' ? '#030712' : '#CBD5E1' }}>
+      <View
+        style={{
+          flex: 1,
+          width: '100%',
+          maxWidth: 480,
+          alignSelf: 'center',
+          backgroundColor: colors.bg,
+          overflow: 'hidden',
+          borderLeftWidth: 1,
+          borderRightWidth: 1,
+          borderColor: colors.cardBorder,
+        }}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="habit-detail" options={{ title: 'Detalii obicei' }} />
         <Stack.Screen name="habit-form" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       </Stack>
+      </View>
+      </View>
     </ThemeProvider>
   );
 }

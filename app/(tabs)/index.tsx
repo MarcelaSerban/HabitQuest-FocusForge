@@ -1,29 +1,30 @@
-import { useFocusEffect } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useEffect, useState } from 'react';
+import { FlatList, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GradientBg } from '@/src/components/GradientBg';
+import { HabitIcon } from '@/src/components/HabitIcon';
+import { HouseCard } from '@/src/components/HouseCard';
+import { Pip } from '@/src/components/Pip';
+import { getRoomState, type RoomState } from '@/src/database/room';
+import { getHabitCompletionDates } from '@/src/database/queries';
+import { xpNeeded } from '@/src/lib/game';
 import { getToday } from '@/src/lib/dates';
-import { XP_PER_COMPLETION, xpNeeded } from '@/src/lib/game';
+import { computeStreaks } from '@/src/lib/streaks';
 import { isDueOn } from '@/src/lib/schedule';
 import { useHabitStore, type Habit } from '@/src/store/useHabitStore';
-import { useAppTheme } from '@/src/theme';
+import { fonts, useAppTheme } from '@/src/theme';
 
-const HERO_DAY = require('../../assets/images/hero-day.png');
-const HERO_NIGHT = require('../../assets/images/hero-night.png');
-
-const STATS = [
-  { key: 'str', label: 'STR', emoji: '💪', bg: '#FFF3DC', border: '#F5D58F' },
-  { key: 'int', label: 'INT', emoji: '🧠', bg: '#EEE8FF', border: '#CFC2F5' },
-  { key: 'vit', label: 'VIT', emoji: '❤️', bg: '#FFE8EE', border: '#F5BCCB' },
-  { key: 'spi', label: 'SPI', emoji: '🌿', bg: '#E6F6E8', border: '#B5E0BC' },
-] as const;
+const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100];
 
 export default function TodayScreen() {
   const { colors, toggle } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const router = useRouter();
 
   const habits = useHabitStore((s) => s.habits);
   const completedIds = useHabitStore((s) => s.completedIds);
@@ -34,82 +35,105 @@ export default function TodayScreen() {
   const toggleCompletion = useHabitStore((s) => s.toggleCompletion);
 
   const { dateKey } = getToday();
+  const db = useSQLiteContext();
+  // Pe telefoane înguste cifrele mari se micșorează, ca „3/7” să încapă pe un rând lângă Fluffy.
+  const { width } = useWindowDimensions();
+  const numScale = width < 420 ? 0.72 : 1;
+  const [streakMessage, setStreakMessage] = useState<string | null>(null);
+  const [room, setRoom] = useState<RoomState | null>(null);
+
+  useEffect(() => {
+    if (!streakMessage) return;
+    const t = setTimeout(() => setStreakMessage(null), 3500);
+    return () => clearTimeout(t);
+  }, [streakMessage]);
 
   useFocusEffect(
     useCallback(() => {
       fetchHabits();
       fetchCompletions(dateKey);
       fetchHero();
-    }, [fetchHabits, fetchCompletions, fetchHero, dateKey]),
+      getRoomState(db).then(setRoom);
+    }, [fetchHabits, fetchCompletions, fetchHero, dateKey, db]),
   );
 
-  const isDark = colors.mode === 'dark';
-  // Doar obiceiurile scadente azi, filtrate din lista din store.
   const dueHabits = habits.filter((h) => isDueOn(h, dateKey));
   const doneCount = dueHabits.filter((h) => completedIds.includes(h.id)).length;
+  const total = dueHabits.length;
   const need = xpNeeded(hero.level);
-  const heroW = width - 24;
-  const heroH = heroW * 0.4;
+
+  const onToggle = async (h: Habit) => {
+    const willBeDone = !completedIds.includes(h.id);
+    if (willBeDone && Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    await toggleCompletion(h.id, dateKey);
+    if (!willBeDone) return;
+    const dates = await getHabitCompletionDates(db, h.id);
+    const { current } = computeStreaks(h, dates, dateKey);
+    if (STREAK_MILESTONES.includes(current)) {
+      if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setStreakMessage(`🔥 ${current} zile la rând la „${h.name}”!`);
+    }
+  };
 
   const header = (
     <View>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      {/* Imaginea cu bufnița + titlul + comutatorul zi/noapte */}
-      <View style={[styles.heroWrap, { width: heroW, height: heroH }]}>
-        <Image
-          source={isDark ? HERO_NIGHT : HERO_DAY}
-          style={isDark ? { width: heroW, height: heroW * (780 / 941), marginTop: -heroW * 0.1 } : { width: heroW, height: heroH }}
-          resizeMode="cover"
-        />
-        <View style={styles.heroTitle}>
-          <Text style={[styles.brand, { color: isDark ? '#FFFFFF' : '#16205B' }]}>
-            Focus<Text style={{ color: isDark ? '#22D3EE' : '#1E6FE8' }}>Forge</Text>
-          </Text>
-          <Text style={[styles.tagline, { color: isDark ? '#CFE3FF' : '#16205B' }]}>BUILD YOUR DISCIPLINE</Text>
-        </View>
-        <Pressable
+      <StatusBar style={colors.mode === 'dark' ? 'light' : 'dark'} />
+      <View style={styles.titleRow}>
+        <Text style={[styles.brand, { color: colors.display, fontFamily: fonts.display }]}>FocusForge</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Schimbă tema zi / noapte"
+          accessibilityLabel="Schimbă tema"
           onPress={toggle}
-          style={styles.themeBtn}>
-          <Text style={{ fontSize: 22 }}>{isDark ? '🌙' : '☀️'}</Text>
+          style={[styles.themeBtn, { backgroundColor: colors.glass, borderColor: colors.glassBorder }]}>
+          <Text style={{ fontSize: 16 }}>{colors.mode === 'dark' ? '🌙' : '☀️'}</Text>
         </Pressable>
+        </View>
       </View>
 
-      {/* Nivel + XP */}
-      <View style={styles.levelRow}>
-        <View style={[styles.shield, { backgroundColor: isDark ? '#0B2A6B' : '#12306E', borderColor: '#F0B84B' }]}>
-          <Text style={styles.shieldText}>Lv.{hero.level}</Text>
-        </View>
+      <Text style={[styles.today, { color: colors.text, fontFamily: fonts.body }]}>Astăzi</Text>
+
+      <View style={styles.hero}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.xpText, { color: colors.accent }]}>
-            {hero.xp} / {need} XP
+          <Text
+            numberOfLines={1}
+            style={[styles.bigNum, { color: colors.display, fontFamily: fonts.display, fontSize: 96 * numScale, lineHeight: 104 * numScale }]}>
+            {doneCount}/<Text style={{ fontSize: 76 * numScale }}>{total}</Text>
           </Text>
-          <View style={[styles.track, { backgroundColor: colors.barTrack }]}>
-            <View style={{ height: 14, width: `${Math.min(100, (hero.xp / need) * 100)}%`, backgroundColor: colors.bar, borderRadius: 7 }} />
-          </View>
+          <Text style={[styles.sub, { color: colors.text, fontFamily: fonts.display }]}>obiceiuri bifate</Text>
+        </View>
+        <View style={styles.pipWrap}>
+          <Pip done={doneCount} total={total} size={150} />
         </View>
       </View>
 
-      {/* STR / INT / VIT / SPI */}
-      <View style={styles.statsRow}>
-        {STATS.map((s) => (
-          <View key={s.key} style={[styles.stat, { backgroundColor: isDark ? colors.card : s.bg, borderColor: isDark ? colors.cardBorder : s.border }]}>
-            <Text style={{ fontSize: 26 }}>{s.emoji}</Text>
-            <View>
-              <Text style={[styles.statLabel, { color: colors.textSub }]}>{s.label}</Text>
-              <Text style={[styles.statValue, { color: colors.text }]}>{hero[s.key]}</Text>
-            </View>
-          </View>
-        ))}
+      <View style={[styles.levelCard, { backgroundColor: colors.glass, borderColor: colors.glassBorder }]}>
+        <View style={styles.levelRow}>
+          <Text style={[styles.levelText, { color: colors.text, fontFamily: fonts.body }]}>Nivel {hero.level}</Text>
+          <Text style={[styles.levelText, { color: colors.text, fontFamily: fonts.body }]}>{hero.xp} / {need} XP</Text>
+        </View>
+        <View style={[styles.track, { backgroundColor: colors.barTrack }]}>
+          <View
+            style={{ height: 12, width: `${Math.min(100, (hero.xp / need) * 100)}%`, backgroundColor: colors.bar, borderRadius: 6 }}
+          />
+        </View>
       </View>
 
-      {/* Data de azi + contorul de progres */}
-      <View style={styles.todayHeader}>
-        <Text style={[styles.todayTitle, { color: colors.text }]}>{todayLabel()}</Text>
-        <Text style={[styles.todayCount, { color: colors.accent }]}>
-          {doneCount} of {dueHabits.length} habits completed today
-        </Text>
+      {room ? (
+        <View style={{ marginTop: 12 }}>
+          <HouseCard room={room} onPress={() => router.push('/shop' as any)} />
+        </View>
+      ) : null}
+
+      {streakMessage ? (
+        <View style={[styles.levelCard, { backgroundColor: colors.glass, borderColor: colors.glassBorder, marginTop: 10 }]}>
+          <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 15, textAlign: 'center' }}>{streakMessage}</Text>
+        </View>
+      ) : null}
+
+      <View style={styles.sectionRow}>
+        <Text style={[styles.section, { color: colors.text, fontFamily: fonts.body }]}>Obiceiurile de azi</Text>
+        <Text style={{ color: colors.textSub, fontFamily: fonts.body, fontSize: 15 }}>{todayLabel()}</Text>
       </View>
     </View>
   );
@@ -121,80 +145,72 @@ export default function TodayScreen() {
         accessibilityRole="checkbox"
         accessibilityState={{ checked: done }}
         accessibilityLabel={`Bifează ${h.name}`}
-        onPress={() => toggleCompletion(h.id, dateKey)}
+        onPress={() => onToggle(h)}
         style={[styles.row, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
         <View
           style={[
             styles.check,
-            { borderColor: done ? colors.accent : colors.checkBorder, backgroundColor: done ? colors.accent : 'transparent' },
+            {
+              borderColor: done ? colors.check : colors.checkBorder,
+              backgroundColor: done ? colors.check : 'transparent',
+            },
           ]}>
-          {done ? <Text style={{ color: colors.onAccent, fontWeight: '800' }}>✓</Text> : null}
+          {done ? <Text style={{ color: colors.onCheck, fontWeight: '800', fontSize: 14 }}>✓</Text> : null}
         </View>
-        <View style={[styles.iconBubble, { backgroundColor: h.color + '33' }]}>
-          <Text style={{ fontSize: 20 }}>{h.icon}</Text>
-        </View>
+        <HabitIcon icon={h.icon} color={h.color} size={22} />
         <Text
           key={done ? 'done' : 'todo'}
-          style={[styles.name, { color: colors.text }, done ? { textDecorationLine: 'line-through', opacity: 0.55 } : null]}
+          style={[
+            styles.name,
+            { color: colors.text, fontFamily: fonts.body },
+          ]}
           numberOfLines={1}>
           {h.name}
         </Text>
-        <Text style={[styles.xp, { color: done ? colors.accent : colors.textSub }]}>+{XP_PER_COMPLETION} XP</Text>
       </Pressable>
     );
   };
 
   return (
-    <FlatList
-      style={{ backgroundColor: colors.bg }}
-      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 24, paddingHorizontal: 12 }}
-      data={dueHabits}
-      extraData={completedIds}
-      keyExtractor={(h) => String(h.id)}
-      renderItem={renderItem}
-      ListHeaderComponent={header}
-      ListEmptyComponent={
-        <Text style={{ color: colors.textSub, padding: 16 }}>Niciun obicei programat pentru azi.</Text>
-      }
-    />
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <GradientBg />
+      <FlatList
+        contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 130, paddingHorizontal: 20, gap: 6 }}
+        data={dueHabits}
+        extraData={completedIds}
+        keyExtractor={(h) => String(h.id)}
+        renderItem={renderItem}
+        ListHeaderComponent={<View style={{ marginBottom: 6 }}>{header}</View>}
+        ListEmptyComponent={<Text style={{ color: colors.textSub, padding: 16 }}>Niciun obicei programat pentru azi.</Text>}
+      />
+    </View>
   );
 }
 
 const ZILE = ['Duminică', 'Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă'];
 const LUNI = ['ian', 'feb', 'mar', 'apr', 'mai', 'iun', 'iul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-/** „Joi, 12 nov” — data reală de azi, scrisă ca text. */
+/** „Joi, 26 nov” — data de azi. */
 function todayLabel() {
   const d = new Date();
   return `${ZILE[d.getDay()]}, ${d.getDate()} ${LUNI[d.getMonth()]}`;
 }
 
 const styles = StyleSheet.create({
-  heroWrap: { borderRadius: 28, overflow: 'hidden' },
-  heroTitle: { position: 'absolute', top: 14, left: 16 },
-  brand: { fontSize: 24, fontWeight: '900', fontStyle: 'italic' },
-  tagline: { fontSize: 8, fontWeight: '700', letterSpacing: 2 },
-  themeBtn: {
-    position: 'absolute', top: 10, right: 10, width: 38, height: 38, borderRadius: 13,
-    backgroundColor: '#FFFFFFCC', alignItems: 'center', justifyContent: 'center',
-  },
-  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 10 },
-  shield: { width: 56, height: 60, borderRadius: 15, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
-  shieldText: { color: '#FFFFFF', fontWeight: '900', fontSize: 15 },
-  xpText: { fontSize: 14, fontWeight: '700', textAlign: 'right', marginBottom: 6 },
-  track: { height: 14, borderRadius: 7, overflow: 'hidden' },
-  statsRow: { flexDirection: 'row', gap: 6, marginTop: 10 },
-  stat: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 6, borderRadius: 14, borderWidth: 1.5,
-  },
-  statLabel: { fontSize: 11, fontWeight: '700' },
-  statValue: { fontSize: 18, fontWeight: '900', lineHeight: 22 },
-  todayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, marginBottom: 6 },
-  todayTitle: { fontSize: 22, fontWeight: '800' },
-  todayCount: { fontSize: 13, fontWeight: '700' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, minHeight: 46, marginBottom: 6 },
-  check: { width: 26, height: 26, borderRadius: 8, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  iconBubble: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  name: { flex: 1, fontSize: 15, fontWeight: '600' },
-  xp: { fontSize: 12, fontWeight: '700' },
+  pipWrap: { width: 150, height: 150, alignItems: 'center', justifyContent: 'center', marginRight: 6 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brand: { fontSize: 38, letterSpacing: 0.5 },
+  themeBtn: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  today: { fontSize: 26, marginTop: 14 },
+  hero: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 0, marginBottom: 16 },
+  bigNum: { fontSize: 150, lineHeight: 160, letterSpacing: 2 },
+  sub: { fontSize: 24, letterSpacing: 1, marginTop: -6 },
+  levelCard: { borderRadius: 22, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 18, gap: 12 },
+  levelRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  levelText: { fontSize: 18 },
+  track: { height: 12, borderRadius: 6, overflow: 'hidden' },
+  sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 22, marginBottom: 6 },
+  section: { fontSize: 22 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 50, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1 },
+  check: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  name: { flex: 1, fontSize: 17 },
 });

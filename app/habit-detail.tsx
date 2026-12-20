@@ -2,11 +2,14 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HabitWorld } from '@/src/components/HabitWorld';
 import { getHabitCompletionDates } from '@/src/database/queries';
 import { getToday } from '@/src/lib/dates';
 import { computeStreaks } from '@/src/lib/streaks';
 import { frequencyText, useHabitStore } from '@/src/store/useHabitStore';
+import { HabitIcon } from '@/src/components/HabitIcon';
 import { useAppTheme } from '@/src/theme';
 
 const ZILE = ['Duminică', 'Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă'];
@@ -22,6 +25,7 @@ function prettyDate(key: string): string {
 export default function HabitDetailScreen() {
   const { colors } = useAppTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const habitId = Number(id);
@@ -51,9 +55,15 @@ export default function HabitDetailScreen() {
 
   const header = (
     <View style={{ gap: 12, paddingBottom: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 4 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Înapoi" onPress={() => router.back()} hitSlop={10}>
+          <Text style={{ color: colors.text, fontSize: 28 }}>←</Text>
+        </Pressable>
+        <Text style={{ color: colors.text, fontSize: 22, fontWeight: '700' }}>Detalii obicei</Text>
+      </View>
       <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
         <View style={[styles.badge, { backgroundColor: habit.color + '33', borderColor: habit.color }]}>
-          <Text style={{ fontSize: 28 }}>{habit.icon}</Text>
+          <HabitIcon icon={habit.icon} color={habit.color} size={30} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.name, { color: colors.text }]}>{habit.name}</Text>
@@ -63,14 +73,16 @@ export default function HabitDetailScreen() {
 
       <View style={styles.streakRow}>
         <View style={[styles.streakBox, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-          <Text style={[styles.streakLabel, { color: colors.textSub }]}>Current streak</Text>
+          <Text style={[styles.streakLabel, { color: colors.textSub }]}>Zile la rând acum</Text>
           <Text style={[styles.streakValue, { color: colors.accent }]}>🔥 {current}</Text>
         </View>
         <View style={[styles.streakBox, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-          <Text style={[styles.streakLabel, { color: colors.textSub }]}>Best streak</Text>
+          <Text style={[styles.streakLabel, { color: colors.textSub }]}>Cel mai lung șir</Text>
           <Text style={[styles.streakValue, { color: colors.text }]}>🏆 {best}</Text>
         </View>
       </View>
+
+      <HabitWorld habit={habit} />
 
       <Pressable
         accessibilityRole="button"
@@ -87,16 +99,10 @@ export default function HabitDetailScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: 'Detalii obicei',
-          headerStyle: { backgroundColor: colors.bg },
-          headerTintColor: colors.text,
-        }}
-      />
+      <Stack.Screen options={{ headerShown: false }} />
       <FlatList
         style={{ backgroundColor: colors.bg }}
-        contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 6 }}
+        contentContainerStyle={{ padding: 16, paddingTop: insets.top + 12, paddingBottom: 40, gap: 6 }}
         data={dates}
         keyExtractor={(d) => d}
         ListHeaderComponent={header}

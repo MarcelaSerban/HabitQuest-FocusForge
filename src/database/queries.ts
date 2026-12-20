@@ -26,3 +26,40 @@ export async function getHabitCompletionDates(db: SQLiteDatabase, habitId: numbe
   );
   return rows.map((r) => r.completion_date);
 }
+
+/** Toate bifările (toate obiceiurile) — folosite pentru streak și punctele săptămânii. */
+export async function getAllCompletions(db: SQLiteDatabase) {
+  return db.getAllAsync<{ habit_id: number; completion_date: string }>(
+    'SELECT habit_id, completion_date FROM completions',
+  );
+}
+
+export type StatsSummary = {
+  total: number; // câte bifări în total
+  activeDays: number; // în câte din ultimele 30 de zile ai bifat cel puțin un obicei
+  score: number; // scor de consecvență 0–100
+  top: { name: string; icon: string; n: number } | null; // cel mai bifat obicei
+};
+
+/** Cardurile din Statistici, calculate direct în SQL (COUNT / GROUP BY). */
+export async function getStatsSummary(db: SQLiteDatabase, sinceKey: string): Promise<StatsSummary> {
+  const total = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM completions');
+  const active = await db.getFirstAsync<{ n: number }>(
+    'SELECT COUNT(DISTINCT completion_date) AS n FROM completions WHERE completion_date >= ?',
+    sinceKey,
+  );
+  const top = await db.getFirstAsync<{ name: string; icon: string; n: number }>(
+    `SELECT h.name AS name, h.icon AS icon, COUNT(c.id) AS n
+       FROM habits h JOIN completions c ON c.habit_id = h.id
+      GROUP BY h.id
+      ORDER BY n DESC
+      LIMIT 1`,
+  );
+  const activeDays = active?.n ?? 0;
+  return {
+    total: total?.n ?? 0,
+    activeDays,
+    score: Math.round((activeDays / 30) * 100),
+    top: top ?? null,
+  };
+}

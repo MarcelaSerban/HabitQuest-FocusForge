@@ -1,17 +1,21 @@
 import { Link, Stack } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Text, View } from '@/components/Themed';
+import { Text } from '@/src/components/AppText';
+import { Pip } from '@/src/components/Pip';
+import { fonts, useAppTheme } from '@/src/theme';
 
+/** Pagina pentru o adresă care nu există. */
 export default function NotFoundScreen() {
+  const { colors } = useAppTheme();
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
-        <Text style={styles.title}>This screen doesn't exist.</Text>
-
+      <Stack.Screen options={{ title: 'Ups!' }} />
+      <View style={[styles.container, { backgroundColor: colors.bg }]}>
+        <Pip done={0} total={0} size={120} />
+        <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }]}>Fluffy nu găsește pagina asta.</Text>
         <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen!</Text>
+          <Text style={{ color: colors.accent, fontFamily: fonts.bold, fontSize: 15 }}>Înapoi la „Astăzi”</Text>
         </Link>
       </View>
     </>
@@ -19,22 +23,7 @@ export default function NotFoundScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-  linkText: {
-    fontSize: 14,
-    color: '#2e78b7',
-  },
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 8 },
+  title: { fontSize: 18 },
+  link: { marginTop: 10, paddingVertical: 12 },
 });

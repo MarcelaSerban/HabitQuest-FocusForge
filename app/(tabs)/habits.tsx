@@ -1,8 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { frequencyText, useHabitStore, type Habit } from '@/src/store/useHabitStore';
+import { HabitIcon } from '@/src/components/HabitIcon';
+import { confirmDelete as askDelete } from '@/src/lib/confirm';
+import { worldFor } from '@/src/lib/lockin';
 import { useAppTheme } from '@/src/theme';
 
 export default function HabitsScreen() {
@@ -19,17 +22,14 @@ export default function HabitsScreen() {
   );
 
   const openForm = () => router.push('/habit-form');
-  const openDetail = (id: number) => router.push({ pathname: '/habit-detail', params: { id: String(id) } });
+  const openDetail = (h: Habit) =>
+    worldFor(h.icon) === 'library'
+      ? router.push('/library' as any)
+      : router.push({ pathname: '/habit-detail', params: { id: String(h.id) } });
 
+  // Confirmarea merge și în browser (window.confirm), și pe telefon (Alert).
   const confirmDelete = (h: Habit) =>
-    Alert.alert(
-      'Ștergi obiceiul?',
-      `„${h.name}” și tot istoricul lui vor fi șterse definitiv.`,
-      [
-        { text: 'Anulează', style: 'cancel' },
-        { text: 'Șterge', style: 'destructive', onPress: () => deleteHabit(h.id) },
-      ],
-    );
+    askDelete('Ștergi obiceiul?', `„${h.name}” și tot istoricul lui vor fi șterse definitiv.`, () => deleteHabit(h.id));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -42,16 +42,28 @@ export default function HabitsScreen() {
             <Text style={{ fontSize: 56 }}>🦉</Text>
             <Text style={[styles.emptyTitle, { color: colors.text }]}>Niciun obicei încă</Text>
             <Text style={{ color: colors.textSub, textAlign: 'center' }}>
-              Apasă butonul + ca să adaugi primul tău obicei.
+              Apasă „+ Adaugă un obicei” ca să-l adaugi pe primul.
             </Text>
           </View>
         }
+        ListFooterComponent={
+          (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Adaugă obicei"
+              onPress={() => openForm()}
+              style={[styles.addRow, { borderColor: colors.accent }]}>
+              <Text style={{ color: colors.accent, fontSize: 24, lineHeight: 26, fontWeight: '600' }}>+</Text>
+              <Text style={{ color: colors.accent, fontSize: 16, fontWeight: '700' }}>Adaugă un obicei</Text>
+            </Pressable>
+          )
+        }
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => openDetail(item.id)}
+            onPress={() => openDetail(item)}
             style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
             <View style={[styles.badge, { backgroundColor: item.color + '33', borderColor: item.color }]}>
-              <Text style={{ fontSize: 22 }}>{item.icon}</Text>
+              <HabitIcon icon={item.icon} color={item.color} size={24} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.name, { color: colors.text }]}>{item.name}</Text>
@@ -70,12 +82,6 @@ export default function HabitsScreen() {
           </Pressable>
         )}
       />
-      <Pressable
-        accessibilityLabel="Adaugă obicei"
-        onPress={() => openForm()}
-        style={[styles.fab, { backgroundColor: colors.accent }]}>
-        <Text style={{ color: colors.onAccent, fontSize: 32, lineHeight: 34, fontWeight: '600' }}>+</Text>
-      </Pressable>
     </View>
   );
 }
@@ -89,8 +95,5 @@ const styles = StyleSheet.create({
   trash: { padding: 6 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 30, paddingTop: 60 },
   emptyTitle: { fontSize: 20, fontWeight: '800' },
-  fab: {
-    position: 'absolute', right: 20, bottom: 24, width: 60, height: 60, borderRadius: 30,
-    alignItems: 'center', justifyContent: 'center', elevation: 6,
-  },
+  addRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 60, borderRadius: 18, borderWidth: 2, borderStyle: 'dashed' },
 });

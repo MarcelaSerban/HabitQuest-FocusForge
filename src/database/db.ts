@@ -1,13 +1,21 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { STARTER_HABITS, WORLDS } from '@/src/lib/lockin';
+
 /**
  * Se rulează la pornirea aplicației (SQLiteProvider onInit).
  * `PRAGMA user_version` ține minte ce versiune de schemă are deja baza de date.
  *
  * v1: tabelele habits, completions, character.
  * v2: frecvența se numește acum 'every_day' / 'specific_weekdays' (înainte: 'daily' / 'specific').
+ * v3: tabela books (biblioteca de cărți).
+ * v4: tabela reading_log (câte pagini ai citit în fiecare zi).
+ * v5: provocarea de 90 de zile: tabelele lockin (ziua de start) și lockin_checks (nefolosită din v6).
+ * v6: provocarea folosește obiceiurile din „Obiceiuri”: adăugăm obiceiurile provocării care lipsesc.
+ * v7: tabela rewards (recompensele din magazin, cumpărate cu monedele de citit).
+ * v9: tabela room_items (lucrurile pe care Fluffy și le-a cumpărat pentru cameră).
  */
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 9;
 
 const HABITS_COLUMNS = `
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,6 +60,45 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
       spi   INTEGER NOT NULL DEFAULT 0
     );
     INSERT OR IGNORE INTO "character" (id) VALUES (1);
+
+    CREATE TABLE IF NOT EXISTS books (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      title       TEXT NOT NULL,
+      pages       INTEGER NOT NULL CHECK (pages > 0),
+      pages_read  INTEGER NOT NULL DEFAULT 0,
+      color       TEXT NOT NULL,
+      created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      finished_at TEXT                              -- YYYY-MM-DD sau NULL cât timp o citești
+    );
+
+    CREATE TABLE IF NOT EXISTS reading_log (
+      id       INTEGER PRIMARY KEY AUTOINCREMENT,
+      book_id  INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      log_date TEXT NOT NULL,                       -- YYYY-MM-DD, ora locală
+      pages    INTEGER NOT NULL CHECK (pages > 0)
+    );
+
+    CREATE TABLE IF NOT EXISTS lockin (
+      id         INTEGER PRIMARY KEY CHECK (id = 1),
+      start_date TEXT NOT NULL                      -- YYYY-MM-DD, ziua 1 din 90
+    );
+
+    CREATE TABLE IF NOT EXISTS room_items (
+      item_id TEXT PRIMARY KEY,
+      bought_on TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS rewards (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT NOT NULL,
+      price      INTEGER NOT NULL CHECK (price > 0),   -- în monede
+      claimed_at TEXT                                  -- YYYY-MM-DD sau NULL cât timp n-ai cumpărat-o
+    );
+
+    CREATE TABLE IF NOT EXISTS lockin_checks (
+      check_date TEXT NOT NULL,                     -- YYYY-MM-DD, ora locală
+      habit_key  TEXT NOT NULL,                     -- ex. 'water' (vezi src/lib/lockin.ts)
+      PRIMARY KEY (check_date, habit_key)
+    );
   `);
 
   // Baza veche are regula CHECK cu 'daily' / 'specific'. SQLite nu poate schimba o regulă CHECK,
@@ -97,6 +144,36 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
         'INSERT INTO habits (name, icon, color, frequency_type, target_days) VALUES (?, ?, ?, ?, ?)',
         name, icon, color, type, days,
       );
+    }
+  }
+
+  // v6: câte un obicei pentru fiecare joc al lui Fluffy (doar dacă nu există deja unul cu iconița lui).
+  if (version < 6) {
+    const icons = new Set(
+      (await db.getAllAsync<{ icon: string }>('SELECT icon FROM habits')).map((r) => r.icon),
+    );
+    for (const s of STARTER_HABITS) {
+      const world = WORLDS.find((w) => w.icons.includes(s.icon));
+      if (world && world.icons.some((i) => icons.has(i))) continue;
+      await db.runAsync(
+        "INSERT INTO habits (name, icon, color, frequency_type, target_days) VALUES (?, ?, ?, 'every_day', '[]')",
+        s.name, s.icon, s.color,
+      );
+    }
+  }
+
+  // v7: câteva recompense de pornit (le poți șterge sau înlocui cu ale tale).
+  if (version < 7) {
+    const rewards = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM rewards');
+    if (rewards?.n === 0) {
+      const examples: [string, number][] = [
+        ['O cafea și o prăjitură', 60],
+        ['O seară de film', 100],
+        ['O carte nouă', 200],
+      ];
+      for (const [name, price] of examples) {
+        await db.runAsync('INSERT INTO rewards (name, price) VALUES (?, ?)', name, price);
+      }
     }
   }
 

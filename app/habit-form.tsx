@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import {
   WEEK_ORDER,
@@ -8,9 +8,12 @@ import {
   useHabitStore,
   type FrequencyType,
 } from '@/src/store/useHabitStore';
+import { HabitIcon } from '@/src/components/HabitIcon';
+import { confirmDelete as askDelete } from '@/src/lib/confirm';
 import { useAppTheme } from '@/src/theme';
 
-const ICONS = ['🏃', '💪', '📖', '💻', '🎯', '✍️', '🌙', '😴', '🍎', '💧', '🧘', '🎧'];
+// Fiecare emoji e „cheia” obiceiului; pe ecran apare ca iconiță cu linie (vezi src/components/HabitIcon.tsx).
+const ICONS = ['⏰', '👟', '🏃', '💪', '🕛', '🍎', '🚫', '💧', '📖', '💻', '🎯', '✍️', '🌙', '😴', '🧘', '🎧'];
 const COLORS = ['#3B82F6', '#F59E0B', '#6366F1', '#F97316', '#EF4444', '#10B981', '#EC4899', '#14B8A6'];
 
 export default function HabitFormScreen() {
@@ -66,18 +69,12 @@ export default function HabitFormScreen() {
     router.back();
   };
 
+  // Confirmarea merge și în browser (window.confirm), și pe telefon (Alert).
   const confirmDelete = () =>
-    Alert.alert('Ștergi obiceiul?', 'Obiceiul și tot istoricul lui vor fi șterse definitiv.', [
-      { text: 'Anulează', style: 'cancel' },
-      {
-        text: 'Șterge',
-        style: 'destructive',
-        onPress: async () => {
-          if (editingId !== null) await deleteHabit(editingId);
-          router.back();
-        },
-      },
-    ]);
+    askDelete('Ștergi obiceiul?', 'Obiceiul și tot istoricul lui vor fi șterse definitiv.', async () => {
+      if (editingId !== null) await deleteHabit(editingId);
+      router.back();
+    });
 
   const label = [styles.label, { color: colors.textSub }];
 
@@ -112,7 +109,7 @@ export default function HabitFormScreen() {
             key={i}
             onPress={() => setIcon(i)}
             style={[styles.iconBtn, { backgroundColor: colors.card, borderColor: icon === i ? colors.accent : colors.cardBorder, borderWidth: icon === i ? 3 : 1 }]}>
-            <Text style={{ fontSize: 24 }}>{i}</Text>
+            <HabitIcon icon={i} color={icon === i ? colors.accent : colors.textSub} size={26} />
           </Pressable>
         ))}
       </View>
@@ -177,8 +174,8 @@ export default function HabitFormScreen() {
             <Text style={{ color: colors.text, fontSize: 28, fontWeight: '900' }}>:</Text>
             <Stepper
               value={minute}
-              onMinus={() => setMinute((m) => (m + 55) % 60)}
-              onPlus={() => setMinute((m) => (m + 5) % 60)}
+              onMinus={() => setMinute((m) => (m + 59) % 60)}
+              onPlus={() => setMinute((m) => (m + 1) % 60)}
               colors={colors}
               label="Minute"
             />

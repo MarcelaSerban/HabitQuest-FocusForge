@@ -8,7 +8,7 @@ Proiect pentru cursul ASSIST — React Native (Expo) + TypeScript.
 ## Ce poate face acum
 
 - **Astăzi:** arată obiceiurile scadente azi; bifare cu un singur tap, anulare în aceeași zi. Sub bara de nivel e camera lui Fluffy: goală la început,
-  se umple cu lucrurile cumpărate din magazin, iar la fereastră cresc florile din seră. Apăsarea duce în magazin.
+  se umple cu lucrurile cumpărate din magazin, iar la fereastră cresc florile primite pentru cărțile terminate. Apăsarea duce în magazin.
   Fiecare bifare dă **30 XP**; XP-ul duce la nivel nou și crește statisticile STR / INT / VIT / SPI.
   Când seria unui obicei ajunge la 3, 7, 14, 30, 60 sau 100 de zile la rând, telefonul vibrează și apare un mesaj.
 - **Obiceiuri:** lista obiceiurilor, adăugare, editare, ștergere cu confirmare.
@@ -16,7 +16,7 @@ Proiect pentru cursul ASSIST — React Native (Expo) + TypeScript.
 - **Detalii obicei:** istoric, serie curentă și serie maximă, calculate din bifări.
 - **90 zile:** provocarea de 90 de zile, cu Biblioteca și Magazinul lui Fluffy.
   Zilele reușite aduc ștampile, medalii și accesorii pentru Fluffy. Harta pliată a celor 90 de zile arată drumul și ștampilele.
-- **Magazinul lui Fluffy:** fiecare obicei bifat de la începutul provocării aduce o monedă, o sesiune de citit încă 2, iar o carte terminată încă 10; cu 10 monede Fluffy își cumpără un lucru la alegere pentru cameră sau pentru Fluffy când citește (ceai, ochelari, pătură, lampă de citit, pernă).
+- **Magazinul lui Fluffy:** fiecare obicei bifat de la începutul provocării aduce o monedă, o sesiune de citit încă 2, iar o carte terminată încă 10; cu 10 monede Fluffy își cumpără un lucru la alegere pentru cameră sau pentru Fluffy când citește (ceai, ochelari, pătură, lampă de citit, pernă, plantă, lumânare, pălărie).
 - **Progres:** cardurile cu totalul de bifări și scorul de consecvență din ultimele 30 de zile,
   cel mai bifat obicei și rata de completare pentru fiecare obicei.
 - **Biblioteca:** cărțile tale. Adaugi o carte, citești cu un cronometru (15 / 25 / 45 de minute), notezi pagina la care ai ajuns
